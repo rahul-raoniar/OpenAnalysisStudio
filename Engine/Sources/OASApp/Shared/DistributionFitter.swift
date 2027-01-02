@@ -5,7 +5,7 @@ import OASModels
 import Observation
 
 /// The choices and the results of the Distribution Fitter.
-@MainActor
+@ScreenActor
 @Observable
 final class DistributionFitter {
     enum Scope: CaseIterable {

@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWPF>true</UseWPF>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>OpenAnalysisStudio</RootNamespace>
+    <AssemblyName>OpenAnalysisStudio</AssemblyName>
+    <Version>0.11.1</Version>
+    <!-- Drawn from the icon of the Mac app by ../make-icon.py. -->
+    <ApplicationIcon>icon.ico</ApplicationIcon>
+    <Product>Open Analysis Studio</Product>
+    <AssemblyTitle>Open Analysis Studio</AssemblyTitle>
+    <Copyright>Copyright (c) 2026 Rahul Raoniar</Copyright>
+    <!-- WPF's Windows 11 look, which .NET still calls experimental. -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+    <!-- OASBridge.dll and Swift's runtime, collected by ../build-app.ps1. -->
+    <EngineFolder Condition="'$(EngineFolder)' == ''">$(MSBuildThisFileDirectory)..\..\Engine\.build\windows-app</EngineFolder>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Draws the plots on the screen, as PNG and as PDF. HarfBuzz joins the letters of scripts such as Devanagari and Arabic. -->
+    <PackageReference Include="SkiaSharp" Version="3.*" />
+    <PackageReference Include="SkiaSharp.HarfBuzz" Version="3.*" />
+  </ItemGroup>
+  <ItemGroup><Resource Include="icon.ico" /><Resource Include="icon.png" /></ItemGroup>
+  <ItemGroup>
+    <None Include="$(EngineFolder)\*.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- 105 MB of debugging files of the drawing library, which nobody who uses the app needs. -->
+  <Target Name="LeaveOutSymbols" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup><ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" /></ItemGroup>
+  </Target>
+</Project>

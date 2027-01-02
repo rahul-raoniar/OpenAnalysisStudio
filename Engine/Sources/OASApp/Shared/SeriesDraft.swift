@@ -1,6 +1,9 @@
+import Foundation
 import OASData
 import OASModels
+#if canImport(SwiftUI)
 import SwiftUI
+#endif
 
 /// The time series models on the Model screen. Each stands for a family: AR, MA and seasonal models are ARIMA with other orders, and Holt–Winters is one form of exponential smoothing.
 enum SeriesKind: String, CaseIterable, Identifiable {
@@ -258,6 +261,12 @@ struct SeriesDraft: Equatable {
         if kind.isSystem, predictors.count > 7 { return "Choose at most 8 series together." }
         if usesSeason, !seasonIsOptional, (season(data) ?? 1) < 2 { return "Enter the length of the season, such as 12 for months." }
         return nil
+    }
+
+    /// The user's own choice, which also may be none.
+    mutating func setTime(_ new: Int?, _ variables: [Variable]) {
+        (time, hasSuggestedTime) = (new, true)
+        makeSuitable(variables)
     }
 
     /// Leaves out variables that do not suit, and suggests the time.

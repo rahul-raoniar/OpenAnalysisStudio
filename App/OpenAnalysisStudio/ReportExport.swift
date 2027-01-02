@@ -11,12 +11,11 @@ struct ReportDocument {
 
     init(title: String, parts: [ReportContent.Part]) {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        content = ReportContent(title: title, parts: parts + [.note(String(localized: "Made with Open Analysis Studio \(version) on \(Date.now.formatted(date: .long, time: .omitted))."))])
+        content = ReportContent(title: title, parts: parts + [ReportContent.signature(version: version)])
     }
 
     init(_ report: TestReport) {
-        let info = report.choice.test.info
-        self.init(title: report.title, parts: [.paragraph(report.conclusion), .paragraph(report.citation), .note(String(localized: "It assumes: \(String(localized: info.assumes))"))] + Self.parts(report.tables))
+        self.init(title: report.title, parts: ReportContent.parts(report))
     }
 
     init(_ tables: [ExportTable], title: String) { self.init(title: title, parts: Self.parts(tables)) }
@@ -37,17 +36,10 @@ struct ReportDocument {
 
     /// Says first that the data are made up.
     var markedAsExample: ReportDocument {
-        ReportDocument(ReportContent(title: content.title, parts: [.heading(String(localized: "Example data")), .paragraph(String(localized: Example.warning))] + content.parts))
+        ReportDocument(ReportContent(title: content.title, parts: ReportContent.exampleWarning + content.parts))
     }
 
-    static func parts(_ tables: [ExportTable]) -> [ReportContent.Part] {
-        tables.flatMap { table -> [ReportContent.Part] in
-            let shown = table.shown
-            // Columns that are empty in every row only take room.
-            let used = shown.headers.indices.filter { j in shown.rows.contains { j < $0.count && !$0[j].isEmpty } }
-            return [.heading(table.title), .table(headers: used.map { shown.headers[$0] }, rows: shown.rows.map { row in used.map { $0 < row.count ? row[$0] : "" } })] + table.notes.map(ReportContent.Part.note)
-        }
-    }
+    static func parts(_ tables: [ExportTable]) -> [ReportContent.Part] { ReportContent.parts(tables) }
 
     private static func plots(_ result: ModelResult) -> [(String, ReportContent.Part)] {
         var plots: [(String, ReportContent.Part)] = []
@@ -79,8 +71,7 @@ struct ReportDocument {
         return plots
     }
 
-    /// Letter where it is usual, and A4 elsewhere.
-    private static var page: CGSize { ["US", "CA", "MX"].contains(Locale.current.region?.identifier) ? CGSize(width: 612, height: 792) : CGSize(width: 595.28, height: 841.89) }
+    private static var page: CGSize { ReportContent.page }
 
     var word: Data { WordExport.document(content, pageWidth: Self.page.width, pageHeight: Self.page.height) }
 

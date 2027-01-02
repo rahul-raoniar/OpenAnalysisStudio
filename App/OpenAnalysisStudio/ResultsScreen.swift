@@ -51,20 +51,6 @@ struct ResultsScreen: View {
     }
 }
 
-enum ResultSection: CaseIterable {
-    case coefficients, tests, effects, plots, prediction
-
-    var title: LocalizedStringKey {
-        switch self {
-        case .coefficients: "Coefficients"
-        case .tests: "Tests and VIF"
-        case .effects: "Marginal effects"
-        case .plots: "Plots"
-        case .prediction: "Predict"
-        }
-    }
-}
-
 struct ResultView: View {
     let model: AppModel
     let result: ModelResult
@@ -154,60 +140,7 @@ struct ResultHeader: View {
     }
 }
 
-struct FitStatistics: View {
-    let fit: FittedModel
-
-    private struct Item: Identifiable {
-        let id: String
-        let value: String
-        var help = ""
-    }
-
-    private var items: [Item] {
-        var items = [Item(id: "Rows used", value: fit.observations.formatted())]
-        if let r = fit.rSquared, let adjusted = fit.adjustedRSquared, let sigma = fit.residualStandardError {
-            items += [Item(id: "R²", value: Format.number(r)), Item(id: "Adjusted R²", value: Format.number(adjusted)),
-                      Item(id: "Residual SE", value: Format.number(sigma))]
-        }
-        if let r = fit.pseudoRSquared { items.append(Item(id: "McFadden R²", value: Format.number(r))) }
-        if let area = fit.areaUnderROC { items.append(Item(id: "ROC area", value: Format.number(area))) }
-        if let share = fit.shareCorrect {
-            items.append(Item(id: "Correct", value: Format.percent(share),
-                              help: String(localized: "Rows whose most likely category is the one observed.")))
-        }
-        if let ratio = fit.pearsonDispersion {
-            items.append(Item(id: "Pearson χ²/df", value: Format.number(ratio),
-                              help: String(localized: "Well above 1 means the counts vary more than Poisson allows. Try negative binomial.")))
-        }
-        if let share = fit.extraZeroShare {
-            items.append(Item(id: "Extra zeros", value: Format.percent(share),
-                              help: String(localized: "The average fitted chance that a row is zero for the separate reason.")))
-        }
-        if !fit.design.groupNames.isEmpty { items.append(Item(id: "Groups", value: fit.design.groupNames.count.formatted())) }
-        if let share = fit.intraclassCorrelation {
-            let meaning = if fit.specification.effects != .mixed {
-                String(localized: "The share of the unexplained variance that lies between groups.")
-            } else if fit.family.isSurvival {
-                String(localized: "The share of the unexplained variance of the log durations that lies between groups.")
-            } else {
-                String(localized: "The share of the unexplained variance that lies between groups, for the unobserved variable behind the outcome.")
-            }
-            let limits = fit.intraclassLimits.map { String(localized: " 95% interval: \(Format.number($0.lower)) to \(Format.number($0.upper)).") }
-            items.append(Item(id: "Intraclass corr.", value: Format.number(share), help: meaning + (limits ?? "")))
-        }
-        let isSimulated = fit.specification.effects == .randomParameters
-        if isSimulated {
-            if fit.design.panelVariable != nil { items.append(Item(id: "Units", value: fit.design.unitCount.formatted())) }
-            items.append(Item(id: fit.specification.drawKind == .placed ? "Placed draws" : "Halton draws", value: fit.specification.draws.formatted()))
-        }
-        let note = isSimulated ? String(localized: "Simulated, so a difference of 1 or 2 between two models with random parameters means little.")
-            : !fit.specification.isLeastSquares ? "" : String(localized: "Counts the error variance as a parameter, as R does. Programs that leave it out show an AIC that is 2 lower.")
-        items += [Item(id: isSimulated ? "Simulated log-lik." : "Log-likelihood", value: Format.number(fit.logLikelihood), help: isSimulated ? note : ""),
-                  Item(id: "AIC", value: Format.number(fit.aic), help: note),
-                  Item(id: "BIC", value: Format.number(fit.bic), help: note)]
-        return items
-    }
-
+extension FitStatistics: View {
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 116), spacing: 10)], spacing: 10) {
             ForEach(items) { item in
@@ -343,23 +276,6 @@ struct ClusterNote: View {
     }
 }
 
-extension FittedModel {
-    var clusterLine: String? {
-        guard let name = design.clusterVariable, let count = design.clusterCount else { return nil }
-        return String(localized: "The standard errors allow for related rows within \(name) (\(count) groups). Tests and limits use the t distribution with \(count - 1) degrees of freedom. AIC and BIC still take the rows as independent.")
-    }
-
-    var clusterWarningTexts: [String] {
-        design.clusterWarnings.map { warning in
-            switch warning {
-            case .fewClusters(let count): String(localized: "There are only \(count) groups of related rows. With fewer than about \(Design.enoughClusters), the limits can be too narrow and the p-values too small.")
-            case .fewClustersWith(let name, let count): String(localized: "Only \(count) groups have \(name). With fewer than about \(Design.enoughWithCategory), the limits for this variable are often much too narrow.")
-            case .oneCluster(let name): String(localized: "Only one group has \(name), so the error for this variable cannot be found.")
-            }
-        }
-    }
-}
-
 /// How to read coefficients when a variable is in an interaction.
 struct InteractionNote: View {
     let hasRatios: Bool
@@ -369,11 +285,6 @@ struct InteractionNote: View {
             .font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         if hasRatios { Text("The ratio in a row with × is a ratio of two ratios.").font(.note).foregroundStyle(.secondary) }
     }
-}
-
-extension VariableDiagnostics {
-    /// "speed_limit, with its interactions"
-    var testName: String { interactions == nil ? name : String(localized: "\(name), with its interactions") }
 }
 
 struct CoefficientTable: View {
@@ -432,40 +343,6 @@ struct CoefficientTable: View {
     }
 }
 
-/// Estimates that belong to the same outcome category; one group in most models.
-struct EstimateGroup: Identifiable {
-    let category: String?
-    let estimates: [Estimate]
-    var id: String { category ?? "" }
-
-    static func split(_ estimates: [Estimate]) -> [EstimateGroup] {
-        var order: [String?] = []
-        for e in estimates where !order.contains(e.category) { order.append(e.category) }
-        return order.map { c in EstimateGroup(category: c, estimates: estimates.filter { $0.category == c }) }
-    }
-}
-
-extension ModelFamily {
-    /// The note says how to read the signs, so it always shows. Other notes are about the method.
-    var isNoteForReading: Bool { isOrdered || isSurvival || isZeroInflated || self == .multinomial }
-
-    var coefficientNote: LocalizedStringResource? {
-        switch self {
-        case .linear, .logit, .probit, .poisson, .negativeBinomial: nil
-        case .poissonLindley: "The variance lies between mean + mean²/2 and mean + mean², and is not estimated. Compare the AIC with negative binomial, which estimates it."
-        case .negativeBinomialLindley: "Fitted by maximum likelihood with the mean of the Lindley part held at 1 (θ = √2), so these describe the expected count. Published studies usually use Bayesian estimation, so their results can differ."
-        case .zeroInflatedPoisson, .zeroInflatedNegativeBinomial: "These describe the expected count of rows that are not extra zeros."
-        case .cmp, .heterogeneousCMP: "These describe the expected count, so they compare directly with Poisson. Some software models λ instead, and its coefficients differ."
-        case .mixed: "Estimated by maximum likelihood. R's lme4 uses REML unless told otherwise."
-        case .orderedLogit, .orderedProbit: "A positive coefficient makes higher categories more likely."
-        case .multinomial: "Each table compares one outcome category with the base."
-        case .multinomialProbit: "Each table compares one outcome category with the base. The errors of the categories are independent, each with variance ½, so the coefficients are on the scale of the binary probit."
-        case .exponential, .weibull, .logNormal, .logLogistic: "Accelerated failure time form: a positive coefficient, or a time ratio above 1, means longer durations."
-        case .cox: "A hazard ratio above 1 means durations end sooner. Tied durations use Efron's method, as in R. Some programs use Breslow's by default."
-        }
-    }
-}
-
 /// Coefficients of the chance of an extra zero, or of the dispersion.
 struct SecondPartTable: View {
     let fit: FittedModel
@@ -497,9 +374,7 @@ struct SecondPartTable: View {
     }
 }
 
-struct ExtraParameterTable: View {
-    let fit: FittedModel
-
+extension ExtraParameterTable: View {
     var body: some View {
         Card(title: fit.family.isOrdered && fit.specification.effects == .none ? "Cut-points" : "Other parameters") {
             NumberTable(
@@ -529,77 +404,6 @@ struct ExtraParameterTable: View {
             }
         }
     }
-
-    private var groupNote: LocalizedStringKey {
-        if !fit.categoryEffects.isEmpty {
-            return "The standard deviations show how much the intercepts and effects of an outcome category, compared with \(fit.design.categories[0]), differ between groups, on the scale of the coefficients. Where a variable has a random slope, those of the intercepts describe groups where it is 0. The intervals of standard deviations never include 0. The Tests section shows whether each is needed."
-        }
-        if fit.family.isZeroInflated, !fit.randomSlopes.isEmpty || !fit.zeroRandomSlopes.isEmpty {
-            return "The standard deviations show how much the intercepts and the effects differ between groups, on the scale of the coefficients of their part. That of an intercept, and the correlations with it, describe groups where the variables with random slopes are 0. Random effects of the expected count and of the extra zeros are taken to be independent. The intervals of standard deviations never include 0. The Tests section shows whether each is needed."
-        }
-        if !fit.randomSlopes.isEmpty {
-            return "The standard deviations show how much the intercept and the effects differ between groups, on the scale of the coefficients. That of the intercept, and the correlations with it, describe groups where the variables with random slopes are 0. The intervals of standard deviations never include 0. The Tests section shows whether each is needed."
-        }
-        if fit.specification.hasRandomZeroIntercept {
-            return "The standard deviation for the extra zeros shows how much the groups differ in the chance of an extra zero, on the scale of the coefficients of that chance. \(fit.specification.hasRandomIntercept ? "The other one shows how much they differ in the expected count, and the model takes the two to be independent. " : "")The intervals never include 0. The Tests section shows whether the groups differ."
-        }
-        if fit.family == .cox {
-            return "The standard deviation between groups is on the scale of the coefficients, the logarithm of the hazard ratio. This is known as a shared frailty. It comes from the Laplace approximation, which is close unless the groups are very small. The interval never includes 0. The Tests section shows whether the groups differ at all."
-        }
-        if fit.family.isSurvival {
-            return "The standard deviation between groups is on the log-time scale: every duration of a group is longer or shorter by the same factor, known as a shared frailty. The interval never includes 0. The Tests section shows whether the groups differ at all."
-        }
-        return "The standard deviation between groups shows how much their intercepts differ, on the scale of the coefficients. The interval never includes 0. The Tests section shows whether the groups differ at all."
-    }
-
-    private var note: LocalizedStringKey? {
-        // With a random intercept, these describe the rows of one group.
-        switch fit.family {
-        case .linear: "The error is what the variables and the random parameters leave unexplained, in the units of the outcome."
-        case .negativeBinomial, .zeroInflatedNegativeBinomial: "The variance is mean + α × mean². R's glm.nb reports theta, which is 1/α."
-        case .negativeBinomialLindley where fit.specification.effects == .randomParameters: "α belongs to the negative binomial part. The Lindley part adds variation of its own, so for a row with given coefficients the variance is about mean + (1.83α + 0.83) × mean². The random parameters come on top of it."
-        case .negativeBinomialLindley where fit.specification.effects == .mixed: "α belongs to the negative binomial part. The Lindley part adds variation of its own, so within a group the variance is about mean + (1.83α + 0.83) × mean². The difference between groups comes on top of it."
-        case .negativeBinomialLindley: "α belongs to the negative binomial part. The Lindley part adds variation of its own, so the variance is about mean + (1.83α + 0.83) × mean²."
-        case .cmp:
-            fit.specification.effects == .randomParameters ? "ν describes the variation around the expected count of each row: 1 is Poisson, above 1 it is less, and below 1 it is more. The random parameters come on top of it."
-                : fit.specification.effects == .mixed ? "ν describes the counts within a group: 1 is Poisson, above 1 they vary less, and below 1 they vary more. The difference between groups comes on top of it."
-                : "ν = 1 is Poisson. Above 1 the counts vary less than Poisson, and below 1 they vary more."
-        case .logNormal, .logLogistic:
-            fit.specification.effects == .mixed ? "The scale σ is the spread of the log durations within a group. Larger means they differ more."
-                : "The spread of the log durations. Larger means durations differ more."
-        case .weibull: "A shape above 1 means a duration becomes more likely to end the longer it has lasted."
-        default: nil
-        }
-    }
-}
-
-extension ExtraParameter.Kind {
-    var title: String {
-        switch self {
-        case .cutpoint(let below, let above): "\(below) | \(above)"
-        case .overdispersion: String(localized: "Overdispersion (α)")
-        case .cmpDispersion: String(localized: "Dispersion (ν)")
-        case .durationScale: String(localized: "Scale (σ)")
-        case .weibullShape: String(localized: "Shape (p)")
-        case .groupDeviation: String(localized: "Std. deviation between groups")
-        case .extraZeroDeviation: String(localized: "Std. deviation between groups, extra zeros")
-        case .residualDeviation: String(localized: "Std. deviation within groups")
-        case .errorDeviation: String(localized: "Std. deviation of the error")
-        case .slopeDeviation(let name): String(localized: "Std. deviation of the slope of \(name)")
-        case .extraZeroSlopeDeviation(let name): String(localized: "Std. deviation of the slope of \(name), extra zeros")
-        case .extraZeroCorrelation(let a, let b):
-            a.isEmpty ? String(localized: "Correlation of intercept and slope of \(b), extra zeros")
-                : String(localized: "Correlation of slopes of \(a) and \(b), extra zeros")
-        case .coefficientDeviation(let name): String(localized: "Std. deviation of \(name)")
-        case .logMean(let name): String(localized: "Mean of log coefficient of \(name)")
-        case .logDeviation(let name): String(localized: "Std. deviation of log coefficient of \(name)")
-        case .coefficientCorrelation(let a, let b): String(localized: "Correlation of \(a) and \(b)")
-        case .logCorrelation(let a, let b): String(localized: "Correlation of the logs of \(a) and \(b)")
-        case .correlation(let a, let b):
-            a.isEmpty ? String(localized: "Correlation of intercept and slope of \(b)")
-                : String(localized: "Correlation of slopes of \(a) and \(b)")
-        }
-    }
 }
 
 /// How the effects that differ between groups spread over them.
@@ -624,9 +428,7 @@ struct RandomSlopeTable: View {
     }
 }
 
-struct TestTable: View {
-    let fit: FittedModel
-
+extension TestTable: View {
     var body: some View {
         let isF = fit.inferenceDF != nil, isClustered = fit.design.clusterCount != nil
         if let test = fit.overallTest {
@@ -766,53 +568,15 @@ struct TestTable: View {
         }
     }
 
-    private let boundNote: LocalizedStringKey = "Two or more variances are tested at once, and they cannot be negative. The p-value shown is the largest possible one, so the evidence can only be stronger."
-
     @ViewBuilder private func referenceNote(_ test: SignificanceTest) -> some View {
         if test.reference == .upperBound { Text(boundNote).font(.note).foregroundStyle(.secondary) }
         if test.reference == .unknown {
             Text("The model has a lognormal coefficient, which is never 0, so the distribution of this statistic is not known.").font(.note).foregroundStyle(.secondary)
         }
     }
-
-    private var isRandomParameters: Bool { fit.specification.effects == .randomParameters }
-
-    private var extraWords: (title: LocalizedStringKey, note: LocalizedStringKey) {
-        if fit.specification.effects == .mixed {
-            if !fit.randomSlopes.isEmpty || !fit.zeroRandomSlopes.isEmpty || !fit.categoryEffects.isEmpty {
-                return ("Do the groups differ?", "Compared with the same model without random effects. A small p-value favours the random effects.")
-            }
-            if fit.specification.hasRandomIntercept, fit.specification.hasRandomZeroIntercept {
-                return ("Do the groups differ?", "Compared with the same model without random intercepts. A small p-value favours the random intercepts.")
-            }
-            return ("Do the groups differ?", "Compared with the same model without a random intercept. A small p-value favours the random intercept.")
-        }
-        if isRandomParameters {
-            return ("Do the coefficients differ?", "Compared with the same model without random parameters. A small p-value favours the random parameters.")
-        }
-        return switch fit.family {
-        case .mixed: ("Do the groups differ?", "Compared with linear regression. A small p-value favours the mixed-effects model.")
-        case .zeroInflatedPoisson: ("Are there extra zeros?", "Compared with Poisson. A small p-value favours the zero-inflated model.")
-        case .zeroInflatedNegativeBinomial:
-            ("Is there overdispersion?", "Compared with zero-inflated Poisson. A small p-value favours the zero-inflated negative binomial.")
-        case .cmp: ("Does the variation differ from Poisson?", "Compared with Poisson. A small p-value favours CMP.")
-        case .heterogeneousCMP:
-            ("Does the dispersion vary?", "Compared with CMP, which has the same dispersion in every row. A small p-value favours the heterogeneous model.")
-        default: ("Is there overdispersion?", "Compared with Poisson. A small p-value favours negative binomial.")
-        }
-    }
-
-    private func pText(_ p: Double) -> String { p < 0.001 ? Format.p(p) : "= " + Format.p(p) }
 }
 
-/// Whether what the model takes for granted holds: steady hazard ratios, or the same effect at every step of the scale.
-struct AssumptionCard: View {
-    let check: AssumptionTest
-    let categories: [String]
-
-    private var isCox: Bool { check.kind == .proportionalHazards }
-    private var doubtful: [String] { check.variables.filter { $0.test.pValue < 0.05 }.map(\.name) }
-
+extension AssumptionCard: View {
     var body: some View {
         Card(title: isCox ? "Do the hazard ratios stay the same over time?" : "Is each effect the same at every step of the scale?") {
             NumberTable(
@@ -829,18 +593,6 @@ struct AssumptionCard: View {
                      : "This is the test of parallel lines of Brant. It compares separate models, one for each step: \(categories.count > 1 ? categories[1] : "") or higher against lower, and so on. If the assumption holds, the coefficients of a row are about equal. With many rows even a small difference gives a small p-value.")
             }
         }
-    }
-
-    private func values(_ t: SignificanceTest) -> [String] { [Format.statistic(t.statistic), "\(t.df)", Format.p(t.pValue)] }
-
-    private var verdict: LocalizedStringKey {
-        let names = doubtful.formatted(.list(type: .and))
-        if doubtful.isEmpty {
-            return check.overall.pValue < 0.05 ? "Together the variables give reason for doubt, but no single one stands out."
-                : isCox ? "No sign that a hazard ratio changes over time." : "No sign that an effect differs between the steps."
-        }
-        return isCox ? "The hazard ratio seems to change over time for \(names). Its estimate is then an average over time. An accelerated time model, such as Weibull or log-normal, may suit better."
-            : "The effect seems to differ between the steps for \(names). A multinomial logit does not need this assumption."
     }
 }
 
@@ -878,39 +630,7 @@ struct MarginalEffectTable: View {
     }
 }
 
-/// Says how the rows are grouped, and warns when there are few groups.
-struct RandomEffectsNote: View {
-    let fit: FittedModel
-
-    /// "Random intercept and random slopes of curvature"
-    private var effects: String {
-        if !fit.categoryEffects.isEmpty { return String(localized: "Random effects (\(fit.categoryEffects.map(\.name).formatted(.list(type: .and))))") }
-        if !fit.zeroRandomSlopes.isEmpty || fit.family.isZeroInflated && !fit.randomSlopes.isEmpty {
-            func part(_ hasIntercept: Bool, _ slopes: [RandomSlope]) -> String? {
-                let names = slopes.map(\.name).formatted(.list(type: .and))
-                return slopes.isEmpty ? hasIntercept ? String(localized: "random intercept") : nil
-                    : hasIntercept ? String(localized: "random intercept and random slope of \(names)") : String(localized: "random slope of \(names)")
-            }
-            return [part(fit.specification.hasRandomIntercept, fit.randomSlopes).map { String(localized: "Expected count: \($0).") },
-                    part(fit.specification.hasRandomZeroIntercept, fit.zeroRandomSlopes).map { String(localized: "Extra zeros: \($0).") }]
-                .compactMap { $0 }.joined(separator: " ") + " " + String(localized: "These are")
-        }
-        if fit.specification.hasRandomZeroIntercept {
-            return fit.specification.hasRandomIntercept ? String(localized: "Random intercepts of the expected count and of the extra zeros") : String(localized: "Random intercept of the extra zeros")
-        }
-        guard !fit.randomSlopes.isEmpty else { return fit.family.isZeroInflated ? String(localized: "Random intercept of the expected count") : String(localized: "Random intercept") }
-        let slopes = fit.design.terms.filter { fit.specification.randomSlopes.contains($0.id) }.map(\.name).formatted(.list(type: .and))
-        return fit.specification.hasRandomIntercept ? String(localized: "Random intercept and random slope of \(slopes)")
-            : String(localized: "Random slope of \(slopes)")
-    }
-
-    private var randomCount: Int { !fit.categoryEffects.isEmpty ? fit.categoryEffects.count
-        : fit.randomSlopes.count + fit.zeroRandomSlopes.count + (fit.specification.hasRandomIntercept ? 1 : 0) + (fit.specification.hasRandomZeroIntercept ? 1 : 0) }
-
-    private func warning(_ text: LocalizedStringKey) -> some View {
-        Label(text, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-    }
-
+extension RandomEffectsNote: View {
     var body: some View {
         if fit.specification.effects == .mixed || !fit.randomSlopes.isEmpty, let name = fit.design.groupVariable {
             let sizes = fit.design.groupSizes
@@ -951,5 +671,9 @@ struct RandomEffectsNote: View {
                       systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
             }
         }
+    }
+
+    private func warning(_ text: LocalizedStringKey) -> some View {
+        Label(text, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
     }
 }

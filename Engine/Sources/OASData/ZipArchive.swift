@@ -86,7 +86,7 @@ struct ZipArchive {
             }
         }
         #else
-        throw ExcelError.damaged("this platform has no DEFLATE implementation yet")
+        return try Inflate.unpack(packed, size: size)
         #endif
     }
 

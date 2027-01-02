@@ -1,7 +1,9 @@
 import Foundation
 import OASData
 import OASModels
+#if canImport(SwiftUI)
 import SwiftUI
+#endif
 
 /// The choices for a difference-in-differences, some of which can still be open.
 struct BeforeAfterChoice: Equatable {

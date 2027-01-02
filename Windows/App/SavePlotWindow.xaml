@@ -1,0 +1,48 @@
+<Window x:Class="OpenAnalysisStudio.SavePlotWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Save Plot" Width="840" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <Window.Resources>
+        <Style x:Key="Name" TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="Margin" Value="0,0,10,0" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
+        <Style TargetType="RowDefinition"><Setter Property="Height" Value="Auto" /></Style>
+    </Window.Resources>
+    <StackPanel Margin="22,14,22,20">
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="370" /><ColumnDefinition /></Grid.ColumnDefinitions>
+            <Grid x:Name="Form" Margin="0,0,24,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="160" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
+                <TextBlock Text="Format" Style="{StaticResource Name}" />
+                <ComboBox x:Name="Format" Grid.Column="1" Margin="0,4" HorizontalAlignment="Stretch" AutomationProperties.Name="Format"><ComboBoxItem Content="PNG image" /><ComboBoxItem Content="PDF" /></ComboBox>
+                <TextBlock Grid.Row="1" Text="Unit" Style="{StaticResource Name}" />
+                <ComboBox x:Name="Unit" Grid.Row="1" Grid.Column="1" Margin="0,4" HorizontalAlignment="Stretch" AutomationProperties.Name="Unit"><ComboBoxItem Content="cm" /><ComboBoxItem Content="inches" /></ComboBox>
+                <TextBlock Grid.Row="2" Text="Width" Style="{StaticResource Name}" />
+                <TextBox x:Name="PlotWidth" Grid.Row="2" Grid.Column="1" Margin="0,4" AutomationProperties.Name="Width" />
+                <TextBlock Grid.Row="3" Text="Height" Style="{StaticResource Name}" />
+                <TextBox x:Name="PlotHeight" Grid.Row="3" Grid.Column="1" Margin="0,4" AutomationProperties.Name="Height" />
+                <TextBlock x:Name="ResolutionName" Grid.Row="4" Text="Resolution (DPI)" Style="{StaticResource Name}" />
+                <ComboBox x:Name="Resolution" Grid.Row="4" Grid.Column="1" Margin="0,4" IsEditable="True" HorizontalAlignment="Stretch" AutomationProperties.Name="Resolution (DPI)"><ComboBoxItem Content="150" /><ComboBoxItem Content="300" /><ComboBoxItem Content="600" /><ComboBoxItem Content="1200" /></ComboBox>
+                <TextBlock x:Name="ScaleName" Grid.Row="5" Text="Other text and lines" Style="{StaticResource Name}" />
+                <ComboBox x:Name="TextScale" Grid.Row="5" Grid.Column="1" Margin="0,4" HorizontalAlignment="Stretch" AutomationProperties.Name="Other text and lines"><ComboBoxItem Content="75%" Tag="0.75" /><ComboBoxItem Content="100%" Tag="1" /><ComboBoxItem Content="125%" Tag="1.25" /><ComboBoxItem Content="150%" Tag="1.5" /><ComboBoxItem Content="200%" Tag="2" /></ComboBox>
+                <TextBlock x:Name="LabelName" Grid.Row="6" Text="Axis label size (pt)" Style="{StaticResource Name}" />
+                <TextBox x:Name="LabelSize" Grid.Row="6" Grid.Column="1" Margin="0,4" AutomationProperties.Name="Axis label size (pt)" />
+                <TextBlock x:Name="TickName" Grid.Row="7" Text="Tick label size (pt)" Style="{StaticResource Name}" />
+                <TextBox x:Name="TickSize" Grid.Row="7" Grid.Column="1" Margin="0,4" AutomationProperties.Name="Tick label size (pt)" />
+                <TextBlock x:Name="XName" Grid.Row="8" Text="X axis label" Style="{StaticResource Name}" />
+                <TextBox x:Name="XLabel" Grid.Row="8" Grid.Column="1" Margin="0,4" AutomationProperties.Name="X axis label" />
+                <TextBlock x:Name="YName" Grid.Row="9" Text="Y axis label" Style="{StaticResource Name}" />
+                <TextBox x:Name="YLabel" Grid.Row="9" Grid.Column="1" Margin="0,4" AutomationProperties.Name="Y axis label" />
+            </Grid>
+            <StackPanel Grid.Column="1">
+                <Border Height="300" BorderThickness="1" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"><Image x:Name="Preview" Stretch="Uniform" AutomationProperties.Name="Preview" /></Border>
+                <TextBlock x:Name="Pixels" Opacity="0.7" Margin="0,8,0,0" />
+                <TextBlock x:Name="Problem" Foreground="#E08600" TextWrapping="Wrap" Margin="0,6,0,0" />
+            </StackPanel>
+        </Grid>
+        <TextBlock Text="Journals often ask for a width of 8–9 cm for one column or 17–18 cm for two, and 300 DPI or more, with text of 7–12 pt. Check what yours asks for." TextWrapping="Wrap" Opacity="0.7" Margin="0,14" />
+        <DockPanel LastChildFill="False">
+            <Button Content="Original Size and Labels" Click="OnReset" />
+            <Button x:Name="SaveButton" DockPanel.Dock="Right" Content="Save…" Style="{DynamicResource AccentButtonStyle}" IsDefault="True" Click="OnSave" Margin="8,0,0,0" />
+            <Button x:Name="CopyButton" DockPanel.Dock="Right" Content="Copy Image" Click="OnCopy" Margin="8,0,0,0" />
+            <Button DockPanel.Dock="Right" Content="Cancel" IsCancel="True" />
+        </DockPanel>
+    </StackPanel>
+</Window>

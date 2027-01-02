@@ -189,8 +189,11 @@ private struct PlotBuilder {
                     panel.paths.append(.init(id: id(), points: points, series: s))
                 }
             case .quantiles:
+                // A selection is made on the axes of this plot, not on those of the data.
+                panel.samples = []
                 for s in all {
                     guard let q = PlotStatistics.normalQuantiles(of(s).map { xs[$0]! }) else { continue }
+                    panel.samples += q.points.map { .init(x: $0.x, y: $0.y, series: s) }
                     let ends = [q.points[0].x, q.points.last!.x]
                     panel.points += thinned(q.points.map { (x: $0.x, y: $0.y, size: nil) }, s)
                     panel.paths.append(.init(id: id(), points: line(ends, ends.map { q.intercept + q.slope * $0 }), series: s, isDashed: true))
@@ -226,7 +229,7 @@ private struct PlotBuilder {
             content.panels.append(panel)
         }
         labels(places, shared)
-        content.valueName = name(design.y)
+        content.valueName = name(kind == .quantiles ? design.x : design.y)
         if design.isHorizontal, kind.hasGroupsOnAxis || kind == .histogram { flip() }
         limits(startsAtZero: [.histogram, .density, .cumulative, .bar].contains(kind) || kind == .timeSeries && timeMeasure != .mean)
     }

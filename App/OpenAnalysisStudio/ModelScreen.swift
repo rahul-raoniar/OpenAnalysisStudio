@@ -72,11 +72,8 @@ struct ModelScreen: View {
     private func seriesBar(_ kind: SeriesKind) -> some View {
         let data: SeriesData? = if case .success(let d) = preview { d } else { nil }
         let specifications = data == nil ? nil : model.series.specifications(data)
-        let hint: LocalizedStringResource = if let missing = model.series.missing(data) { missing }
-            else if case .failure = preview { "The series cannot be used yet. The Time card says why." }
-            else { kind.forecasts ? "Forecasts come with 80% and 95% intervals." : "Coefficients come with 95% intervals." }
         return FitBar(title: kind == .best ? "Compare 2 Models" : "Fit Model", isReady: specifications != nil,
-                      summary: data.map { String(localized: "\(String(localized: kind.title)) for \($0.name), \($0.count) values") }, hint: hint,
+                      summary: data.map { String(localized: "\(String(localized: kind.title)) for \($0.name), \($0.count) values") }, hint: model.series.hint(preview),
                       error: model.fitError, model: model, activity: model.series.isAutomatic ? "Fitting and comparing models…" : "Fitting the model…",
                       fit: { if let specifications { model.fitSeries(specifications) } }, stop: model.stopFitting)
     }
@@ -764,17 +761,6 @@ struct VariationWarning: View {
     }
 }
 
-/// The number of groups with at least two different values.
-private nonisolated func groupsWithVariation(_ values: [Int?], _ groups: [Int?]) -> Int {
-    var first: [Int: Int] = [:], varying: Set<Int> = []
-    for case (let value?, let group?) in zip(values, groups) {
-        if let known = first[group] {
-            if known != value { varying.insert(group) }
-        } else { first[group] = value }
-    }
-    return varying.count
-}
-
 private func note(_ text: LocalizedStringKey) -> some View {
     Text(text).font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 }
@@ -803,25 +789,6 @@ private struct RandomEffectsRow: View {
         .buttonStyle(.plain)
         .disabled(!isAvailable)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-}
-
-private extension RandomEffects {
-    func title(hasSlopes: Bool) -> LocalizedStringResource {
-        switch self {
-        case .none: "None"
-        case .mixed: hasSlopes ? "Random intercept and slopes" : "Random intercept"
-        case .randomParameters: "Random parameters"
-        }
-    }
-
-    func explanation(hasSlopes: Bool) -> LocalizedStringResource {
-        switch self {
-        case .none: "Every row is independent of the others."
-        case .mixed where !hasSlopes: "For several rows from the same site, person or other group. Each group gets its own intercept."
-        case .mixed: "For several rows from the same site, person or other group. Each group gets its own intercept, and the effects of variables can differ between groups too."
-        case .randomParameters: "The effects of variables differ from one row, or one person or site with several rows, to the next. You choose how: normal, uniform, triangular or lognormal."
-        }
     }
 }
 

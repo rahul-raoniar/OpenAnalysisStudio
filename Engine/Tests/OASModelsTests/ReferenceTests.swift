@@ -133,7 +133,7 @@ let dataFolder = URL(fileURLWithPath: #filePath)
             : part == .correlatedParameters ? ["r_correlated.csv", "python_correlated.csv"] : ["r_random.csv", "python_random.csv"] {
             let file = dataFolder.appending(path: "../reference/\(reference)")
             var expected: [String: Double] = [:]
-            for line in try String(contentsOf: file, encoding: .utf8).split(separator: "\n") {
+            for line in try String(contentsOf: file, encoding: .utf8).split(whereSeparator: \.isNewline) {
                 let comma = try #require(line.lastIndex(of: ","))
                 expected[String(line[..<comma])] = Double(line[line.index(after: comma)...])
             }

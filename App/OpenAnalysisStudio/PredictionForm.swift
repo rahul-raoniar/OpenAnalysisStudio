@@ -65,30 +65,7 @@ struct PredictionForm: View {
         }
     }
 
-    struct Input: Identifiable {
-        let term: Design.Term
-        let start: FittedModel.Value
-        let range: ClosedRange<Double>
-
-        var id: Int { term.id }
-
-        init(_ term: Design.Term, _ matrix: Matrix) {
-            self.term = term
-            if let reference = term.reference {
-                start = .level(reference)
-                range = 0...0
-            } else {
-                let x = matrix.column(term.columns.lowerBound)
-                let mean = x.reduce(0, +) / Double(x.count)
-                start = .number(Double(String(format: "%.4g", mean)) ?? mean)
-                range = x.min()!...x.max()!
-            }
-        }
-
-        func isOutside(_ value: FittedModel.Value) -> Bool {
-            if case .number(let x) = value { !range.contains(x) } else { false }
-        }
-    }
+    typealias Input = PredictionInput
 }
 
 struct ValueField: View {
@@ -120,13 +97,7 @@ struct NumberField: View {
     }
 }
 
-struct PredictionSummary: View {
-    let prediction: Prediction
-    let family: ModelFamily
-    let effects: RandomEffects
-    /// Averaged over the groups of a mixed model.
-    private var isAveraged: Bool { effects == .mixed }
-
+extension PredictionSummary: View {
     var body: some View {
         let format = family.isBinary ? Format.percent : Format.number
         VStack(alignment: .leading, spacing: 8) {
@@ -159,24 +130,5 @@ struct PredictionSummary: View {
             }
         }
         .textSelection(.enabled)
-    }
-
-    private var meaning: LocalizedStringKey? {
-        if isAveraged {
-            if family == .cox { return "Hazard ratio within a group, compared with average numbers and reference categories" }
-            if family.isAcceleratedTime { return "Median duration over all groups, as for a row from a new group" }
-            return family.isCount ? "Expected count, averaged over all groups" : "Average over all groups, as for a row from a new group"
-        }
-        if effects == .randomParameters {
-            if family.isAcceleratedTime { return "Median duration over the whole population" }
-            return family.isCount ? "Expected count, averaged over the random parameters" : "Average over the random parameters"
-        }
-        return switch family {
-        case _ where family.isCount: "Expected count"
-        case .mixed: "Expected value for an average group"
-        case _ where family.isAcceleratedTime: "Median duration"
-        case .cox: "Hazard ratio, compared with average numbers and reference categories"
-        default: nil
-        }
     }
 }

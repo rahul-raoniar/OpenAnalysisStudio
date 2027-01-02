@@ -1,6 +1,9 @@
+import Foundation
 import OASData
 import OASModels
+#if canImport(SwiftUI)
 import SwiftUI
+#endif
 
 extension HypothesisTest.Family {
     var title: LocalizedStringResource {

@@ -31,7 +31,7 @@ struct SeriesResultView: View {
                 }
                 ForEach(report.shownPaths) { path in
                     PlotCard(title: "\(SeriesReport.title(path))", fileName: "\(SeriesReport.title(path)) of \(data.name)", plot: SeriesPathPlot(fit: fit, path: path, isNear: isNear)) {
-                        if let note = SeriesPathPlot.note(path) { Text(note).font(.note).foregroundStyle(.secondary) }
+                        if let note = path.note { Text(note).font(.note).foregroundStyle(.secondary) }
                     }
                 }
                 if let system = fit.system { SystemCards(fit: fit, system: system) }
@@ -85,20 +85,6 @@ struct SeriesResultView: View {
     }
 }
 
-/// The automatic models of both families, each fitted without the last values.
-struct SeriesComparison: Identifiable, Sendable {
-    struct Entry: Identifiable, Sendable {
-        let kind: SeriesKind
-        let outcome: Result<SeriesReport, ComparisonResult.Problem>
-        var id: SeriesKind { kind }
-        var report: SeriesReport? { try? outcome.get() }
-    }
-
-    let id = UUID()
-    let entries: [Entry]
-    var reports: [SeriesReport] { entries.compactMap(\.report) }
-}
-
 struct SeriesComparisonView: View {
     let comparison: SeriesComparison
     let open: (SeriesReport) -> Void
@@ -134,40 +120,13 @@ struct SeriesComparisonView: View {
 
 /// How well models forecast the same values that none of them has seen. AICc does not serve here, because it cannot compare models of different kinds.
 struct SeriesRanking: View {
-    private struct Line: Identifiable {
-        let id: Int
-        let name: String
-        let report: SeriesReport
-        let accuracy: SeriesAccuracy
-    }
-
-    private let lines: [Line]
-    private let steps: Int
+    private let ranks: SeriesRanks
     private let open: ((SeriesReport) -> Void)?
 
-    init(items: [(String, SeriesReport)], open: ((SeriesReport) -> Void)? = nil) {
-        lines = items.enumerated().compactMap { i, item in item.1.fit.holdoutAccuracy.map { Line(id: i, name: item.0, report: item.1, accuracy: $0) } }
-            .sorted { $0.accuracy.meanAbsolute < $1.accuracy.meanAbsolute }
-        steps = items.first?.1.fit.forecasts.count ?? 0
-        self.open = open
-    }
-
-    /// Why the forecasts of these models cannot be compared, if so.
-    static func problem(_ reports: [SeriesReport]) -> LocalizedStringKey? {
-        guard let first = reports.first?.fit else { return nil }
-        if reports.contains(where: { $0.fit.data.name != first.data.name }) { return "The models have different outcomes, so their forecasts cannot be compared." }
-        if reports.contains(where: { $0.fit.model.isExplanation }) { return "Interrupted time series and regressions with Newey–West errors forecast nothing, so they cannot be compared with other time series models here." }
-        if reports.contains(where: { $0.fit.holdoutAccuracy == nil }) {
-            return "Time series models are compared by how well they forecast values they have not seen. Fit each of them with the same number of last values kept aside, in the Forecast card of the Model screen."
-        }
-        if reports.contains(where: { $0.fit.forecasts.map(\.label) != first.forecasts.map(\.label) || $0.fit.forecasts.map(\.observed) != first.forecasts.map(\.observed) }) {
-            return "The models were checked on different values. Keep the same number of last values aside in each of them."
-        }
-        return nil
-    }
+    init(items: [(String, SeriesReport)], open: ((SeriesReport) -> Void)? = nil) { (ranks, self.open) = (SeriesRanks(items), open) }
 
     var body: some View {
-        let headers = [String(localized: "Rank"), String(localized: "Model"), "MAE", "RMSE", "MAPE", "MASE"]
+        let headers = SeriesRanks.headers, lines = ranks.lines
         Grid(alignment: .trailing, horizontalSpacing: 20, verticalSpacing: 0) {
             GridRow {
                 Text(headers[0])
@@ -190,7 +149,7 @@ struct SeriesRanking: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    ForEach(Array(Self.values(line.accuracy).enumerated()), id: \.offset) { Text($0.element).fixedSize() }
+                    ForEach(Array(SeriesRanks.values(line.accuracy).enumerated()), id: \.offset) { Text($0.element).fixedSize() }
                     if let open { Button("Open") { open(line.report) }.controlSize(.small).accessibilityLabel("Open \(line.name)") }
                 }
                 .monospacedDigit()
@@ -198,12 +157,8 @@ struct SeriesRanking: View {
                 .padding(.vertical, 7)
             }
         }
-        .preference(key: CopyableTables.self, value: [TableText(headers: headers, rows: lines.enumerated().map { ["\($0 + 1)", $1.name] + Self.values($1.accuracy) })])
-        Text("Lower is better. These are the errors of the forecasts for the last \(steps) values, which the models have not seen. The list is in the order of MAE, the average error. MASE below 1 is better than repeating the last value, or the last season.\(steps < 8 ? " With so few values the order can be chance." : "")")
+        .preference(key: CopyableTables.self, value: [TableText(headers: headers, rows: lines.enumerated().map { ["\($0 + 1)", $1.name] + SeriesRanks.values($1.accuracy) })])
+        Text(ranks.note)
             .font(.note).foregroundStyle(.secondary)
-    }
-
-    private static func values(_ a: SeriesAccuracy) -> [String] {
-        [Format.number(a.meanAbsolute), Format.number(a.rootMeanSquare), a.meanAbsolutePercent.map(Format.percent) ?? "–", a.scaled.map(Format.number) ?? "–"]
     }
 }

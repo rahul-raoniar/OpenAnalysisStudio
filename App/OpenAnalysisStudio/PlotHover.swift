@@ -4,13 +4,7 @@ import SwiftUI
 /// Shows values beside the pointer, and a summary of the part of a plot that is dragged over. Only on screen, never in saved images.
 /// It keeps its own state, so that moving the pointer does not draw the plot again.
 struct PlotHover: View {
-    struct Found: Equatable {
-        var lines: [String]
-        /// Where the values are, if that is not under the pointer.
-        var mark: CGPoint?
-        /// A line across the plot at the place whose values are shown.
-        var guide: CGPoint?
-    }
+    typealias Found = PlotFound
     /// The plot's own area within this view.
     let area: CGRect
     /// The direction that a selection spans in full: nil for a free rectangle.
@@ -112,123 +106,9 @@ private struct Beside: Layout {
     }
 }
 
-/// What the pointer finds in one panel.
-struct PlotFinder {
-    let panel: PlotContent.Panel
-    let content: PlotContent
-    let design: PlotDesign
-    let proxy: ChartProxy
-    let area: CGRect
-
-    private var isFlipped: Bool { content.isFlipped }
-    /// Histograms and bars are selected along the axis of their values or categories.
-    var fullAxis: Axis? {
-        guard [.histogram, .density, .cumulative, .bar, .timeSeries].contains(design.kind) else { return nil }
-        return isFlipped ? .horizontal : .vertical
-    }
-    var canSelect: Bool { !panel.samples.isEmpty }
-
-    private func screen(_ x: Double, _ y: Double) -> CGPoint? {
-        guard let a = proxy.position(forX: x), let b = proxy.position(forY: y) else { return nil }
-        return CGPoint(x: area.minX + a, y: area.minY + b)
-    }
-
-    private func values(_ p: CGPoint) -> (x: Double, y: Double)? {
-        guard let x = proxy.value(atX: p.x - area.minX, as: Double.self), let y = proxy.value(atY: p.y - area.minY, as: Double.self) else { return nil }
-        return (x, y)
-    }
-
-    func find(_ p: CGPoint) -> PlotHover.Found? {
-        var nearest: (distance: CGFloat, point: PlotContent.Point, at: CGPoint)?
-        for point in panel.points where design.kind != .timeSeries {
-            guard let at = screen(point.x, point.y) else { continue }
-            let distance = hypot(at.x - p.x, at.y - p.y)
-            if distance < min(nearest?.distance ?? .infinity, 14) { nearest = (distance, point, at) }
-        }
-        if let nearest { return .init(lines: describe(nearest.point), mark: nearest.at) }
-        guard let here = values(p) else { return nil }
-        // Of zones on top of each other, the smallest.
-        let zone = panel.zones.filter { $0.x.contains(here.x) && $0.y.contains(here.y) }.min { size($0) < size($1) }
-        if let zone { return .init(lines: zone.lines, guide: zone.middle.flatMap { screen($0, content.y.lowerBound) }) }
-        return curves(here, p)
-    }
-
-    private func size(_ z: PlotContent.Zone) -> Double { (z.x.upperBound - z.x.lowerBound) * (z.y.upperBound - z.y.lowerBound) }
-
-    private func describe(_ point: PlotContent.Point) -> [String] {
-        let (a, b) = isFlipped ? (point.y, point.x) : (point.x, point.y)
-        var lines: [String] = []
-        if design.kind.hasGroupsOnAxis {
-            let names = (isFlipped ? content.yTicks : content.xTicks) ?? [], place = Int(a.rounded())
-            if names.indices.contains(place), !names[place].name.isEmpty { lines.append(names[place].name) }
-            if !content.series.isEmpty { lines.append(content.series[point.series]) }
-            if let own = point.detail { return lines + own }
-            return lines + ["\(valueName): \(Format.number(b))"]
-        }
-        if !content.series.isEmpty { lines.append(content.series[point.series]) }
-        lines += ["\(content.xLabel): \(content.isDate ? content.day(a) : Format.number(a))", "\(content.yLabel): \(Format.number(b))"]
-        return lines + (point.detail ?? [])
-    }
-
-    private var valueName: String { isFlipped ? content.xLabel : content.yLabel }
-
-    /// The height of every curve at the pointer.
-    private func curves(_ here: (x: Double, y: Double), _ p: CGPoint) -> PlotHover.Found? {
-        guard [.density, .cumulative, .line, .scatter, .bubble].contains(design.kind) else { return nil }
-        var lines: [String] = []
-        for path in panel.paths where !path.isInk && !path.isDashed && !path.isThin {
-            guard let y = path.value(at: here.x, isStep: design.kind == .cumulative) else { continue }
-            let shown = design.kind == .cumulative ? y.formatted(.percent.precision(.fractionLength(0...1))) : Format.number(y)
-            lines.append((content.series.isEmpty ? design.kind == .scatter || design.kind == .bubble ? String(localized: "Trend") : content.yLabel : content.series[path.series]) + ": " + shown)
-        }
-        guard !lines.isEmpty else { return nil }
-        return .init(lines: ["\(content.xLabel): \(content.isDate ? content.day(here.x) : Format.number(here.x))"] + lines, guide: p)
-    }
-
-    /// Counts all rows inside, also those whose points were left out of the drawing.
-    func summary(_ r: CGRect) -> [String] {
-        guard let a = values(CGPoint(x: r.minX, y: r.maxY)), let b = values(CGPoint(x: r.maxX, y: r.minY)) else { return [] }
-        let xs = min(a.x, b.x)...max(a.x, b.x), ys = min(a.y, b.y)...max(a.y, b.y)
-        let along = isFlipped ? ys : xs, across = isFlipped ? xs : ys, isOneWay = fullAxis != nil
-        let inside = panel.samples.filter { along.contains($0.x) && (isOneWay || across.contains($0.y)) }, all = panel.samples.count
-        var lines = [String(localized: "\(inside.count) of \(all) rows (\((Double(inside.count) / Double(max(1, all))).formatted(.percent.precision(.fractionLength(0...1)))))")]
-        func between(_ name: String, _ v: ClosedRange<Double>, _ isDate: Bool = false) -> String {
-            isDate ? "\(name): \(content.day(v.lowerBound)) – \(content.day(v.upperBound))" : "\(name): \(Format.number(v.lowerBound)) – \(Format.number(v.upperBound))"
-        }
-        func mean(_ name: String, _ v: [Double]) { if !v.isEmpty { lines.append(String(localized: "Mean of \(name): \(Format.number(v.reduce(0, +) / Double(v.count)))")) } }
-        switch design.kind {
-        case .bar: break
-        case .timeSeries:
-            lines.append(between(content.xLabel, along, content.isDate))
-            if design.y != nil { mean(content.valueName, inside.map(\.y)) }
-        case .histogram, .density, .cumulative:
-            lines.append(between(isFlipped ? content.yLabel : content.xLabel, along))
-            mean(isFlipped ? content.yLabel : content.xLabel, inside.map(\.x))
-        case .heatmap: break
-        case .box, .violin, .strip, .means:
-            lines.append(between(content.valueName, across))
-            mean(content.valueName, inside.map(\.y))
-        default:
-            lines += [between(content.xLabel, along, content.isDate), between(content.valueName, across)]
-            if !content.isDate { mean(content.xLabel, inside.map(\.x)) }
-            mean(content.valueName, inside.map(\.y))
-        }
-        if content.series.count > 1 {
-            for (s, name) in content.series.enumerated().prefix(6) { lines.append("\(name): \(inside.count { $0.series == s })") }
-        }
-        return lines
-    }
-}
-
-extension PlotContent.Path {
-    /// The height of the line at x, or nil beyond its ends.
-    func value(at x: Double, isStep: Bool) -> Double? {
-        guard let first = points.first, let last = points.last, x >= first.x, x <= last.x else { return nil }
-        // The last point that is not to the right of x.
-        var low = 0, high = points.count - 1
-        while low < high { let middle = (low + high + 1) / 2; if points[middle].x <= x { low = middle } else { high = middle - 1 } }
-        guard !isStep, low + 1 < points.count, points[low + 1].x > points[low].x else { return points[low].y }
-        let a = points[low], b = points[low + 1]
-        return a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x)
-    }
+extension ChartProxy: PlotScale {
+    func place(x: Double) -> CGFloat? { position(forX: x) }
+    func place(y: Double) -> CGFloat? { position(forY: y) }
+    func number(atX place: CGFloat) -> Double? { value(atX: place, as: Double.self) }
+    func number(atY place: CGFloat) -> Double? { value(atY: place, as: Double.self) }
 }

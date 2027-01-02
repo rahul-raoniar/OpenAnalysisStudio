@@ -108,7 +108,7 @@ private struct SeriesTime: View {
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 10) {
             GridRow {
                 Text("Date or order")
-                Picker("Date or order", selection: $draft.time) {
+                Picker("Date or order", selection: Binding { draft.time } set: { draft.setTime($0, variables) }) {
                     Text("Order of the sheet").tag(Int?.none)
                     ForEach(variables.filter { [.date, .numeric].contains($0.column.kind) && $0.id != draft.value }) { Text(verbatim: $0.column.name).tag(Int?.some($0.id)) }
                 }
@@ -144,19 +144,6 @@ private struct SeriesTime: View {
         }
         if let problem {
             Label { Text(problem.message).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
-        }
-    }
-}
-
-extension TimePeriod {
-    var title: LocalizedStringResource {
-        switch self {
-        case .hour: "Hour"
-        case .day: "Day"
-        case .week: "Week"
-        case .month: "Month"
-        case .quarter: "Quarter"
-        case .year: "Year"
         }
     }
 }
@@ -309,16 +296,7 @@ private struct SeriesSettings: View {
             .labelsHidden().fixedSize()
         }
         if draft.errors(data) == .neweyWest { lags }
-        if let note = errorNote { GridRow { Text(verbatim: ""); Text(note).font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) } }
-    }
-
-    private var errorNote: LocalizedStringResource? {
-        guard let data else { return nil }
-        return switch draft.errors(data) {
-        case .neweyWest where data.count < 100: "With \(data.count) values, Newey–West limits are usually too narrow."
-        case .independent where data.count > 12: "If the errors depend on each other, these limits are much too narrow."
-        default: data.count < 24 ? "At least 24 values are advised. There are \(data.count)." : nil
-        }
+        if let note = draft.errorNote(data) { GridRow { Text(verbatim: ""); Text(note).font(.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) } }
     }
 
     /// How many steps back the model looks.

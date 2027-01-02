@@ -126,22 +126,9 @@ private struct PiePanel: View {
         .chartLegend(.hidden)
         .overlay {
             if options == nil, design.showsHover {
-                GeometryReader { place in PlotHover(area: CGRect(origin: .zero, size: place.size), find: { sector(at: $0, in: place.size) }, select: nil) }
+                GeometryReader { place in PlotHover(area: CGRect(origin: .zero, size: place.size), find: { panel.sector(at: $0, in: place.size) }, select: nil) }
             }
         }
-    }
-
-    /// Sectors start at the top and go clockwise.
-    private func sector(at p: CGPoint, in size: CGSize) -> PlotHover.Found? {
-        let x = p.x - size.width / 2, y = p.y - size.height / 2
-        guard hypot(x, y) <= min(size.width, size.height) / 2 else { return nil }
-        let turn = atan2(x, -y) / (2 * .pi)
-        var left = turn < 0 ? turn + 1 : turn
-        for s in panel.sectors {
-            left -= s.share
-            if left <= 0 { return .init(lines: [s.name, String(localized: "\(s.value.formatted()) rows"), String(localized: "\(s.share.formatted(.percent.precision(.fractionLength(0...1)))) of all rows")]) }
-        }
-        return nil
     }
 }
 

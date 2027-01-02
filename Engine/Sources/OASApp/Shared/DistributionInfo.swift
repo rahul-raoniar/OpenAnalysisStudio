@@ -1,5 +1,8 @@
+import Foundation
 import OASDistributions
+#if canImport(SwiftUI)
 import SwiftUI
+#endif
 
 extension DistributionKind {
     var title: LocalizedStringResource {

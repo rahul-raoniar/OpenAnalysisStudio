@@ -1,0 +1,241 @@
+<Window x:Class="OpenAnalysisStudio.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:OpenAnalysisStudio" Title="Open Analysis Studio" Width="1240" Height="780" MinWidth="940" MinHeight="560" Icon="icon.ico"
+        WindowStartupLocation="CenterScreen" AllowDrop="True" DragOver="OnDragOver" DragLeave="OnDragLeave" Drop="OnDrop">
+    <Window.InputBindings><KeyBinding Gesture="Ctrl+O" Command="Open" /><KeyBinding Gesture="Ctrl+S" Command="Save" /><KeyBinding Gesture="F1" Command="Help" /></Window.InputBindings>
+    <Window.CommandBindings><CommandBinding Command="Open" Executed="OnChoose" /><CommandBinding Command="Save" Executed="OnSaveModels" CanExecute="CanSaveModels" /><CommandBinding Command="Help" Executed="OnHelp" /></Window.CommandBindings>
+    <Window.Resources>
+        <DataTemplate x:Key="StatisticsRows">
+            <Grid Margin="0,7">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="220" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                    <TextBlock Text="{Binding Detail}" FontSize="12" Style="{StaticResource Quiet}" />
+                </StackPanel>
+                <ItemsControl Grid.Column="1" ItemsSource="{Binding Values}" VerticalAlignment="Center" Focusable="False">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextAlignment="Right" /></DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Grid>
+        </DataTemplate>
+    </Window.Resources>
+    <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="230" /><ColumnDefinition /></Grid.ColumnDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition /></Grid.RowDefinitions>
+        <Menu Grid.ColumnSpan="2" Padding="8,2">
+            <MenuItem Header="_File">
+                <MenuItem Header="_Open Data File or Saved Models…" Command="Open" InputGestureText="Ctrl+O" />
+                <MenuItem Header="_Save Fitted Models…" Command="Save" InputGestureText="Ctrl+S" />
+                <MenuItem x:Name="RemoveItem" Header="_Remove Data" Click="OnRemove" />
+                <Separator />
+                <MenuItem Header="E_xit" Click="OnExit" />
+            </MenuItem>
+            <MenuItem x:Name="HelpItem" Header="_Help">
+                <MenuItem Header="Open Analysis Studio _Help" Click="OnHelpStart" />
+                <Separator />
+            </MenuItem>
+        </Menu>
+
+        <DockPanel Grid.Row="1" Margin="8,8,8,8">
+            <TextBlock DockPanel.Dock="Bottom" Margin="12,8" ToolTip="Version, developer, license and citation"><Hyperlink Click="OnAbout" AutomationProperties.Name="About">About</Hyperlink></TextBlock>
+            <TextBlock DockPanel.Dock="Top" Text="Open Analysis Studio" FontWeight="SemiBold" FontSize="15" Margin="12,0,0,12" />
+            <ListBox x:Name="Steps" SelectionChanged="OnStep" BorderThickness="0" Background="Transparent" AutomationProperties.Name="Screens">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding Glyph}" Style="{StaticResource Icon}" FontSize="16" Width="28" />
+                            <TextBlock Text="{Binding Title}" />
+                            <TextBlock Text="{Binding Badge}" Margin="10,0,0,0" Opacity="0.65" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}"><Setter Property="AutomationProperties.Name" Value="{Binding Title}" /></Style>
+                </ListBox.ItemContainerStyle>
+            </ListBox>
+        </DockPanel>
+
+        <DockPanel Grid.Row="1" Grid.Column="1">
+            <DockPanel DockPanel.Dock="Top" Margin="24,8,24,8">
+                <Button DockPanel.Dock="Right" Command="Help" Content="?" Width="34" Padding="0,5" FontWeight="SemiBold" Margin="10,0,0,0" ToolTip="Open Help for this screen (F1)" AutomationProperties.Name="Help" />
+                <ComboBox x:Name="Sheets" DockPanel.Dock="Right" MinWidth="140" SelectionChanged="OnSheet" AutomationProperties.Name="Worksheet" ToolTip="Worksheet" />
+                <TextBlock x:Name="Heading" FontSize="22" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+            <Border x:Name="ExampleBanner" DockPanel.Dock="Top" Margin="24,0,24,8" Style="{StaticResource Card}" Padding="12,8" Visibility="Collapsed">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Close Example" Click="OnRemove" ToolTip="Clear the example, to open your own data" />
+                    <Button x:Name="GuideButton" DockPanel.Dock="Right" Content="Show Guide" Click="OnGuide" Margin="12,0,8,0" ToolTip="Open the guide of this example in Help" />
+                    <TextBlock Text="&#xE7BA;" Style="{StaticResource Icon}" Foreground="#E08010" Margin="0,0,8,0" />
+                    <TextBlock Text="Example data, not for research. These numbers are made up." TextWrapping="Wrap" VerticalAlignment="Center" />
+                </DockPanel>
+            </Border>
+
+            <local:FitPanel x:Name="Fitting" DockPanel.Dock="Bottom" Visibility="Collapsed" />
+
+            <Grid>
+                <!-- Data: nothing open yet -->
+                <Grid x:Name="DropZone" Margin="24,4,24,24">
+                    <Rectangle x:Name="DropFrame" RadiusX="14" RadiusY="14" StrokeThickness="2" StrokeDashArray="5 4" Stroke="{DynamicResource ControlStrongStrokeColorDefaultBrush}" />
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="620">
+                        <TextBlock Text="&#xE80A;" Style="{StaticResource Icon}" FontSize="48" HorizontalAlignment="Center" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                        <TextBlock Text="Drop an Excel or CSV file here" FontSize="24" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,16,0,4" />
+                        <TextBlock Text="Names in the first row, one observation per row. No other formatting needed." Style="{StaticResource Quiet}" TextAlignment="Center" TextWrapping="Wrap" />
+                        <Button Content="Choose File…" Command="Open" Style="{DynamicResource AccentButtonStyle}" HorizontalAlignment="Center" Margin="0,18" />
+                        <TextBlock Text="Your data never leaves this computer" Style="{StaticResource Quiet}" HorizontalAlignment="Center" />
+                        <TextBlock Text="No file at hand? Try an example with made-up data." Style="{StaticResource Quiet}" HorizontalAlignment="Center" Margin="0,30,0,10" />
+                        <WrapPanel HorizontalAlignment="Center">
+                            <Button Content="Fit a Model" Tag="model" Click="OnExample" Margin="4" />
+                            <Button Content="Run a Test" Tag="test" Click="OnExample" Margin="4" />
+                            <Button Content="Compare Before and After" Tag="study" Click="OnExample" Margin="4" />
+                            <Button Content="Draw a Plot" Tag="plot" Click="OnExample" Margin="4" />
+                            <Button Content="Forecast a Series" Tag="series" Click="OnExample" Margin="4" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Data: the table -->
+                <DockPanel x:Name="DataScreen" Margin="24,4,24,24">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="Change File…" Command="Open" ToolTip="Open another data file in place of this one" />
+                            <Button Content="Remove" Click="OnRemove" Margin="8,0,0,0" ToolTip="Clear the data from the app. The file on your computer is not changed." />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <StackPanel Margin="0,0,32,0"><TextBlock Text="{Binding RowText}" FontSize="20" FontWeight="SemiBold" /><TextBlock Text="Rows" Style="{StaticResource Quiet}" /></StackPanel>
+                            <StackPanel Margin="0,0,32,0"><TextBlock Text="{Binding VariableText}" FontSize="20" FontWeight="SemiBold" /><TextBlock Text="Variables" Style="{StaticResource Quiet}" /></StackPanel>
+                            <StackPanel><TextBlock Text="{Binding MissingText}" FontSize="20" FontWeight="SemiBold" /><TextBlock Text="Missing cells" Style="{StaticResource Quiet}" /></StackPanel>
+                        </StackPanel>
+                    </DockPanel>
+                    <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Warnings}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="0,0,0,6">
+                                    <TextBlock Text="&#xE7BA;" Style="{StaticResource Icon}" Foreground="#E08600" Margin="0,0,8,0" />
+                                    <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                                </DockPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <DataGrid x:Name="Table" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserSortColumns="False" CanUserReorderColumns="False"
+                              HeadersVisibility="Column" GridLinesVisibility="Horizontal" EnableRowVirtualization="True" EnableColumnVirtualization="True"
+                              VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Item" AutomationProperties.Name="Data" />
+                </DockPanel>
+
+                <!-- Data Types -->
+                <ScrollViewer x:Name="TypesScreen" VerticalScrollBarVisibility="Auto" Padding="24,4,24,24">
+                    <StackPanel>
+                        <TextBlock Text="Check how each variable was read. Change any type that is wrong." Style="{StaticResource Quiet}" Margin="0,0,0,14" TextWrapping="Wrap" />
+                        <ItemsControl ItemsSource="{Binding Variables}" Focusable="False">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource Card}" Width="330" Margin="0,0,14,14" VerticalAlignment="Top">
+                                        <StackPanel>
+                                            <DockPanel>
+                                                <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Allowed}" DisplayMemberPath="Title" SelectedValuePath="Id" SelectedValue="{Binding Kind.Id, Mode=OneTime}"
+                                                          IsEnabled="{Binding CanChange}" SelectionChanged="OnKind" AutomationProperties.Name="{Binding PickerName}" />
+                                                <TextBlock Text="{Binding Kind.Id, Converter={StaticResource KindGlyph}}" Foreground="{Binding Kind.Id, Converter={StaticResource KindBrush}}" Style="{StaticResource Icon}" FontSize="18" Margin="0,0,10,0" />
+                                                <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" FontWeight="Medium" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                                            </DockPanel>
+                                            <ItemsControl ItemsSource="{Binding BarHeights}" Height="34" Margin="0,10,0,0" Focusable="False" Visibility="{Binding HasBars, Converter={StaticResource Shown}}"
+                                                          Tag="{Binding Kind.Id, Converter={StaticResource KindBrush}}">
+                                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Height="{Binding}" VerticalAlignment="Bottom" CornerRadius="2,2,0,0" Margin="1,0" Background="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <DockPanel Margin="0,8,0,0">
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Missing}" Foreground="#E08600" FontSize="12" />
+                                                <TextBlock Text="{Binding Summary}" FontSize="12" Style="{StaticResource Quiet}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Summary}" />
+                                            </DockPanel>
+                                            <ItemsControl ItemsSource="{Binding Hints}" Focusable="False">
+                                                <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding Text}" FontSize="12" Style="{StaticResource Quiet}" TextWrapping="Wrap" Margin="0,6,0,0" /></DataTemplate></ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <TextBlock FontSize="12" Margin="0,6,0,0" Visibility="{Binding IsChanged, Converter={StaticResource Shown}}"><Hyperlink Click="OnResetKind"><Run Text="{Binding ResetText, Mode=OneWay}" /></Hyperlink></TextBlock>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Descriptive Statistics -->
+                <ScrollViewer x:Name="StatisticsScreen" VerticalScrollBarVisibility="Auto" Padding="24,4,24,24">
+                    <StackPanel MaxWidth="1000">
+                        <Border x:Name="NumericCard" Style="{StaticResource Card}" Margin="0,0,0,16">
+                            <StackPanel>
+                                <TextBlock Text="Numeric variables" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10" />
+                                <ItemsControl ItemsSource="{Binding NumericHeaders}" Margin="220,0,0,4" Focusable="False">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextAlignment="Right" FontWeight="SemiBold" FontSize="12" Style="{StaticResource Quiet}" /></DataTemplate></ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <ItemsControl ItemsSource="{Binding Numeric}" ItemTemplate="{StaticResource StatisticsRows}" Focusable="False" />
+                            </StackPanel>
+                        </Border>
+                        <ItemsControl ItemsSource="{Binding Frequencies}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding Detail}" FontSize="12" Style="{StaticResource Quiet}" Margin="0,2,0,10" />
+                                            <Grid>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="220" /><ColumnDefinition /><ColumnDefinition Width="80" /><ColumnDefinition Width="80" /></Grid.ColumnDefinitions>
+                                                <TextBlock Text="Category" FontWeight="SemiBold" FontSize="12" Style="{StaticResource Quiet}" />
+                                                <TextBlock Grid.Column="1" Text="Share of rows with a value" FontWeight="SemiBold" FontSize="12" Style="{StaticResource Quiet}" />
+                                                <TextBlock Grid.Column="2" Text="Rows" TextAlignment="Right" FontWeight="SemiBold" FontSize="12" Style="{StaticResource Quiet}" />
+                                                <TextBlock Grid.Column="3" Text="Percent" TextAlignment="Right" FontWeight="SemiBold" FontSize="12" Style="{StaticResource Quiet}" />
+                                            </Grid>
+                                            <ItemsControl ItemsSource="{Binding Levels}" Focusable="False" Tag="{Binding Kind, Converter={StaticResource KindBrush}}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Grid Margin="0,7">
+                                                            <Grid.ColumnDefinitions><ColumnDefinition Width="220" /><ColumnDefinition /><ColumnDefinition Width="80" /><ColumnDefinition Width="80" /></Grid.ColumnDefinitions>
+                                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" Margin="0,0,10,0" />
+                                                            <ProgressBar Grid.Column="1" Maximum="1" Value="{Binding Share, Mode=OneWay}" Height="8" AutomationProperties.Name="{Binding Percent}"
+                                                                         Foreground="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+                                                            <TextBlock Grid.Column="2" Text="{Binding Rows}" TextAlignment="Right" />
+                                                            <TextBlock Grid.Column="3" Text="{Binding Percent}" TextAlignment="Right" />
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <TextBlock Text="{Binding Note}" FontSize="12" Style="{StaticResource Quiet}" Visibility="{Binding Note, Converter={StaticResource ShownIfText}}" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Border x:Name="DatesCard" Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="Dates" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,6" />
+                                <ItemsControl ItemsSource="{Binding Dates}" ItemTemplate="{StaticResource StatisticsRows}" Focusable="False" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <local:DistributionsView x:Name="DistributionsScreen" />
+                <local:TestsView x:Name="TestsScreen" />
+                <local:VisualizeView x:Name="VisualizeScreen" />
+                <local:ModelView x:Name="ModelScreen" />
+                <local:ResultsView x:Name="ResultsScreen" />
+                <local:FittedView x:Name="FittedScreen" />
+                <local:StudyView x:Name="StudyScreen" />
+
+                <!-- No data, or a screen that is still to come -->
+                <StackPanel x:Name="EmptyScreen" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460">
+                    <TextBlock x:Name="EmptyTitle" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                    <TextBlock x:Name="EmptyText" Style="{StaticResource Quiet}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,16" />
+                    <Button x:Name="EmptyButton" Content="Go to Data" Click="OnGoToData" HorizontalAlignment="Center" />
+                </StackPanel>
+
+                <Border x:Name="Loading" Style="{StaticResource Card}" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="24" Visibility="Collapsed">
+                    <StackPanel><TextBlock Text="Reading the file…" Margin="0,0,0,10" /><ProgressBar IsIndeterminate="True" Width="180" /></StackPanel>
+                </Border>
+            </Grid>
+        </DockPanel>
+    </Grid>
+</Window>

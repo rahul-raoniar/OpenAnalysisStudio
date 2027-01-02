@@ -2,20 +2,6 @@ import Charts
 import OASModels
 import SwiftUI
 
-/// The choices for the plot of the average marginal effects.
-struct MarginalEffectDesign {
-    enum Marks { case points, bars }
-
-    var marks = Marks.points
-    var isSorted = false
-    var showsValues = false
-    var palette = PlotPalette.standard
-    /// For models with one table of effects. Nil takes the first of the palette.
-    var color: Color?
-    /// Rows and outcome categories that are left out.
-    var hiddenRows: Set<String> = [], hiddenCategories: Set<String> = []
-}
-
 struct MarginalEffectCard: View {
     let fit: FittedModel
     @Binding var design: MarginalEffectDesign
@@ -68,32 +54,11 @@ struct MarginalEffectPlot: View {
     var design = MarginalEffectDesign()
     @Environment(\.plotOptions) private var options
 
-    static func categories(_ fit: FittedModel) -> [String] { EstimateGroup.split(fit.marginalEffects).compactMap(\.category) }
-
-    static func rows(_ fit: FittedModel) -> [String] {
-        var names: [String] = []
-        for name in fit.marginalEffects.map(name) where !names.contains(name) { names.append(name) }
-        return names
-    }
-
-    private static func name(_ e: Estimate) -> String {
-        guard let level = e.level else { return e.variable }
-        return "\(e.variable): \(level)" + (e.reference.map { "\n" + String(localized: "compared with \($0)") } ?? "")
-    }
-
-    private struct Item: Identifiable {
-        let id: Int
-        let category: String
-        let color: Color
-        let value: Double, lower: Double, upper: Double
-        /// The middle and the height of its place. The first row is at 0 and the next ones below it.
-        let y: Double, height: Double
-    }
+    static func categories(_ fit: FittedModel) -> [String] { MarginalEffectLayout.categories(fit) }
+    static func rows(_ fit: FittedModel) -> [String] { MarginalEffectLayout.rows(fit) }
 
     var body: some View {
-        let all = Self.categories(fit), shown = all.filter { !design.hiddenCategories.contains($0) }
-        let effects = fit.marginalEffects.filter { $0.value.isFinite && !design.hiddenRows.contains(Self.name($0)) && !design.hiddenCategories.contains($0.category ?? "") }
-        let names = names(effects), items = items(effects, names, shown, all)
+        let layout = MarginalEffectLayout(fit: fit, design: design), all = layout.all, shown = layout.shown, names = layout.names, items = layout.items
         Chart {
             RuleMark(x: .value("No effect", 0)).foregroundStyle(Color.secondary).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
             ForEach(items) { item in
@@ -114,33 +79,10 @@ struct MarginalEffectPlot: View {
             }
         }
         .chartYScale(domain: -(Double(max(names.count, 1)) - 0.5)...0.5)
-        .chartForegroundStyleScale(domain: shown, range: shown.map { color($0, all) })
+        .chartForegroundStyleScale(domain: shown, range: shown.map { layout.color($0) })
         .chartLegend(all.isEmpty ? .hidden : .visible)
-        .plotAxes(x: fit.family.isCount ? "Average change in the expected count" : "Average change in the probability", y: "",
+        .plotAxes(x: fit.family == .linear ? "Average change in the outcome" : fit.family.isCount ? "Average change in the expected count" : "Average change in the probability", y: "",
                   height: 70 + CGFloat(names.count) * max(44, CGFloat(shown.count) * (design.showsValues ? 30 : 18) + 8), rows: names)
         .accessibilityLabel("Average marginal effects with 95% intervals")
-    }
-
-    private func names(_ effects: [Estimate]) -> [String] {
-        let names = Self.rows(fit).filter { !design.hiddenRows.contains($0) }
-        guard design.isSorted else { return names }
-        var size: [String: Double] = [:]
-        for e in effects { size[Self.name(e), default: 0] = max(size[Self.name(e), default: 0], abs(e.value)) }
-        return names.sorted { size[$0, default: 0] > size[$1, default: 0] }
-    }
-
-    private func color(_ category: String?, _ all: [String]) -> Color {
-        guard let category, let i = all.firstIndex(of: category) else { return design.color ?? design.palette.color(0) }
-        return design.palette.color(i)
-    }
-
-    private func items(_ effects: [Estimate], _ names: [String], _ shown: [String], _ all: [String]) -> [Item] {
-        let height = 0.76 / Double(max(shown.count, 1))
-        return effects.compactMap { e in
-            guard let row = names.firstIndex(of: Self.name(e)) else { return nil }
-            let place = e.category.flatMap(shown.firstIndex) ?? 0
-            let y = -Double(row) + 0.38 - (Double(place) + 0.5) * height
-            return Item(id: e.id, category: e.category ?? "", color: color(e.category, all), value: e.value, lower: e.lower, upper: e.upper, y: y, height: height * 0.86)
-        }
     }
 }

@@ -23,3 +23,36 @@ jobs:
         run: >
           swift test --skip-build -c release -Xswiftc -enable-testing
           --skip randomParametersMatch --skip correlatedParametersMatch --skip multinomialParametersMatch --skip multinomialGroupsMatch --skip placedDrawsMatch --skip multinomialProbitMatches --skip zeroInflatedParametersMatch --skip cmpParametersMatch --skip lindleyMatch
+
+  # The app compiles the rules it shares with the Windows app, so a change made for Windows that breaks the Mac app shows up here.
+  mac-app:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      # The version the project is made with. The compiler of Xcode 26.6 crashes on DataScreen.swift.
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the app, unsigned
+        run: >
+          xcodebuild -quiet -project App/OpenAnalysisStudio.xcodeproj -scheme OpenAnalysisStudio
+          -configuration Debug -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Swift
+        shell: pwsh
+        run: |
+          $file = "$env:RUNNER_TEMP\swift.exe"
+          Invoke-WebRequest https://download.swift.org/swift-6.4.4-release/windows10/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE-windows10.exe -OutFile $file
+          if ((Get-FileHash $file).Hash -ne 'ead2fd8269437d2fbb993f076f05d04824a93b685f0d290d0cedf4c35a51a525') { throw 'The download is not the expected file.' }
+          $setup = Start-Process $file -ArgumentList '/quiet', '/norestart' -Wait -PassThru
+          if ($setup.ExitCode -notin 0, 3010) { throw "Setup failed: $($setup.ExitCode)" }
+          "SDKROOT=$([Environment]::GetEnvironmentVariable('SDKROOT', 'User'))" >> $env:GITHUB_ENV
+          [Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Where-Object { $_ -match 'Swift' } >> $env:GITHUB_PATH
+      - name: Build and test the engine
+        shell: pwsh
+        run: ./Windows/test-engine.ps1

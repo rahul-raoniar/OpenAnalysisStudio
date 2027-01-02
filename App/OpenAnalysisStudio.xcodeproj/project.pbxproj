@@ -22,6 +22,12 @@
 			path = OpenAnalysisStudio;
 			sourceTree = "<group>";
 		};
+		0A5000000000000000000201 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			name = Shared;
+			path = ../Engine/Sources/OASApp/Shared;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -42,6 +48,7 @@
 			isa = PBXGroup;
 			children = (
 				0A5000000000000000000005 /* OpenAnalysisStudio */,
+				0A5000000000000000000201 /* Shared */,
 				0A5000000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -71,6 +78,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				0A5000000000000000000005 /* OpenAnalysisStudio */,
+				0A5000000000000000000201 /* Shared */,
 			);
 			name = OpenAnalysisStudio;
 			packageProductDependencies = (

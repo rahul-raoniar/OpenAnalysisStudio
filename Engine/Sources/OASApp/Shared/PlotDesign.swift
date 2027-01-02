@@ -1,6 +1,9 @@
+import Foundation
 import OASData
 import OASModels
+#if canImport(SwiftUI)
 import SwiftUI
+#endif
 
 /// The plots of the data that the Visualize screen can draw.
 enum PlotKind: String, CaseIterable, Identifiable {
